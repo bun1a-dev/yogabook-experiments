@@ -161,6 +161,43 @@
         }
     }
 
+    /* user mode access to I2C4 for the LP8557 backlight controller (address 0x2C) */
+    Scope (\_SB)
+    {
+        Device (RHPX)
+        {
+            Name (_HID, "MSFT8000")  // _HID: Hardware ID
+            Name (_CID, "MSFT8000")  // _CID: Compatible ID
+            Name (_UID, One)  // _UID: Unique ID
+            Name (_DEP, Package (0x01)  // _DEP: Dependencies
+            {
+                \_SB.PCI0.I2C4
+            })
+            Name (_CRS, ResourceTemplate ()  // _CRS: Current Resource Settings
+            {
+                I2cSerialBusV2 (0xFFFF, ControllerInitiated, 0x00061A80,
+                    AddressingMode7Bit, "\\_SB.PCI0.I2C4",
+                    0x00, ResourceConsumer, , Exclusive,
+                    )
+            })
+            Name (_DSD, Package (0x02)  // _DSD: Device-Specific Data
+            {
+                ToUUID ("daffd814-6eba-4d8c-8a91-bc9bbf4aa301") /* Device Properties for _DSD */, 
+                Package (0x01)
+                {
+                    Package (0x02)
+                    {
+                        "bus-I2C-I2C4", 
+                        Package (0x01)
+                        {
+                            Zero
+                        }
+                    }
+                }
+            })
+        }
+    }
+
     /* the gauge has no usable interrupt: poll it every 30 s through a thermal zone */
     Scope (\_TZ)
     {

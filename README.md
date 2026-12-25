@@ -15,10 +15,11 @@ Tested on one YB1-X90L with BIOS `CHTTYETI.X64.0514.R1B.1701240934` and an unloc
 | Bluetooth | detected, not tested | yes, finds devices |
 | Battery level, charging | yes | yes |
 | Automatic rotation | yes | yes |
-| Speakers | yes | drivers install, not tested yet |
-| Backlight control | yes, also automatic | **no**, the slider does nothing |
-| Suspend and resume | yes | not tested |
-| Pen, microphone | detected, not tested | not tested |
+| Speakers | yes | yes |
+| Backlight control | yes, also automatic | yes, with a small program |
+| Suspend and resume | yes | yes, only tried briefly |
+| Microphone | detected, not tested | yes, only tried briefly |
+| Pen | detected, not tested | not tested |
 | microSD slot | no, the BIOS disables it (ACPI status 0) | not tested |
 | LTE, cameras | no | not tested |
 | Halo keyboard | not tested (mine is cracked) | not tested (mine is cracked) |
@@ -79,7 +80,7 @@ iasl -oa -f -p DSDT dsdt.dsl
 iasl reports one error (6058) that comes from Lenovo's own table, `-f` ignores it. **Use the DSDT of your own tablet**: it contains a memory address that can differ between units and BIOS settings.
 
 * **`SETUP.aml` for Windows PE and Windows setup.** The touchscreen and the graphics depend on the PMIC (`INT34D3`), which depends on `INT33BD`, and Windows has no inbox driver for either, so it hides them. This table removes the dependency of the touchscreen and switches its two regulators directly over I2C.
-* **`DSDT.aml` for the installed system**, after Lenovo's `MBI` and `PMIC` drivers are in. With the setup table the PMIC driver fails with code 10 (`0x80000011`, device busy), because the touchscreen code already uses its I2C address. Windows then does not show the graphics device at all and draws everything on the CPU, which makes the tablet stutter. This table powers the touchscreen through the PMIC driver and also adds the battery: a BQ27542 fuel gauge that is not in the X91 table, exposed as a standard ACPI battery (`battery.asl`).
+* **`DSDT.aml` for the installed system**, after Lenovo's `MBI` and `PMIC` drivers are in. With the setup table the PMIC driver fails with code 10 (`0x80000011`, device busy), because the touchscreen code already uses its I2C address. Windows then does not show the graphics device at all and draws everything on the CPU, which makes the tablet stutter. This table powers the touchscreen through the PMIC driver and also adds the battery: a BQ27542 fuel gauge that is not in the X91 table, exposed as a standard ACPI battery, and a device for the brightness program below (both in `extra.asl`).
 
 GRUB loads the table with `acpi --exclude=DSDT`. `windows/grub-entry.cfg` is for Windows PE, `windows/grub-installed.cfg` for the installed system. The second one can also try a new table for one boot only.
 
@@ -103,9 +104,17 @@ All from Lenovo's packages for the YB1-X91 (Windows model), installed with `pnpu
 
 I did not install Lenovo's battery management driver, the battery works without it.
 
-### Not working yet
+### Brightness
 
-* **Brightness.** Windows changes the level, but nothing sends it to the LP8557 backlight controller (I2C4, address 0x2C).
+The Windows slider does nothing on its own: the Intel driver changes the level, but on this tablet the backlight has a separate controller, a TI LP8557 on I2C4 at address 0x2C. `DSDT.aml` therefore contains a Resource Hub proxy device (`MSFT8000`), which lets programs use that bus through a driver included in Windows. `backlight/YogaBacklight.cs` listens for brightness changes and writes them to the controller. It runs in the background and uses about 27 MB of memory.
+
+Copy `windows/backlight` to the tablet and run as administrator:
+
+```
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+It is compiled on the tablet with the compiler that comes with Windows, nothing has to be downloaded. The program itself runs on my tablet, `install.ps1` is a cleaned-up version of the script I used and has not been run in this exact form. Note that the proxy device gives every program on the tablet access to I2C4, not just this one.
 
 `windows/diag.cmd` is the script I run in Windows PE to collect device status. No Microsoft or Lenovo files are included here.
 

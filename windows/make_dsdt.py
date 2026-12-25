@@ -5,7 +5,8 @@ usage: make_dsdt.py [--setup] x90.dsl x91.dsl out.dsl
 
 --setup: for Windows PE and Windows setup, where Lenovo's PMIC driver is not installed yet. The touchscreen
          works without it, but the PMIC driver cannot start ("device busy"), so there is no graphics driver.
-default: for the installed system with the PMIC driver: touchscreen, graphics and battery level.
+default: for the installed system with the PMIC driver: touchscreen, graphics, battery level
+         and access to the backlight controller.
 
 x90.dsl: your own tablet's DSDT, disassembled with "iasl -d"
 x91.dsl: DSDT of the Windows model, devices/YB1-X91L/acpi/DSDT.dsl from github.com/jekhor/yogabook-linux
@@ -149,14 +150,14 @@ def main(x90_path, x91_path, out_path, setup):
     j = s.index('Method (_CRS', i)
     s = s[:i] + s[i:j].replace('^^^^TOFF.TNOF ()', 'Sleep (One)') + s[j:]
 
-    # 3. battery level: the X91 uses a different fuel gauge, add the one of the X90
+    # 3. the fuel gauge of the X90 (the X91 has another one) and I2C4 access for the backlight program
     if not setup:
         i = s.rindex('}')
-        s = s[:i] + open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'battery.asl')).read() + s[i:]
+        s = s[:i] + open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'extra.asl')).read() + s[i:]
 
     s = re.sub(r', , *\n', ', \n', s)
     s, n = re.subn(r'(DefinitionBlock \("", "DSDT", 2, "LENOVO", "CS-02   ", 0x0000000)1\)',
-                   r'\g<1>%d)' % (3 if setup else 6), s)
+                   r'\g<1>%d)' % (3 if setup else 7), s)
     if n != 1:
         sys.exit('unexpected X91 DSDT header')
     open(out_path, 'w').write(s)

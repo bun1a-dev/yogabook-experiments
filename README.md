@@ -6,16 +6,19 @@ Tested on one YB1-X90L with BIOS `CHTTYETI.X64.0514.R1B.1701240934` and an unloc
 
 ## Status
 
-| | Debian 13 (stock kernel) | Windows 11 26H2 |
+| | Debian 13 (stock kernel) | Windows 11 26H2 (tiny11) |
 |---|---|---|
-| Boots | yes | Windows PE only so far, full install is in progress |
-| Touchscreen | yes | **yes**, inbox driver |
-| Internal storage | yes | yes |
-| Wi-Fi | yes | needs the driver |
-| Speakers | yes | not tested |
-| Battery level, charging | yes | not yet |
-| Backlight control | yes | not tested |
-| Bluetooth, pen, sensors, microphone | detected, not tested | not tested |
+| Boots, installed on internal storage | yes | **yes** |
+| Touchscreen | yes | yes, inbox driver |
+| Graphics | yes | yes, Intel driver |
+| Wi-Fi | yes | yes |
+| Bluetooth | detected, not tested | yes, finds devices |
+| Battery level, charging | yes | yes |
+| Automatic rotation | yes | yes |
+| Speakers | yes | drivers install, not tested yet |
+| Backlight control | yes, also automatic | **no**, the slider does nothing |
+| Suspend and resume | yes | not tested |
+| Pen, microphone | detected, not tested | not tested |
 | microSD slot | no, the BIOS disables it (ACPI status 0) | not tested |
 | LTE, cameras | no | not tested |
 | Halo keyboard | not tested (mine is cracked) | not tested (mine is cracked) |
@@ -53,25 +56,58 @@ Things learned the hard way:
 
 **Back up first.** `factory`, `config` and `persistent` hold data of your unit that cannot be downloaded anywhere.
 
+**If the tablet does not reach fastboot any more**, hold Vol+, Vol- and Power to get into DnX mode. `fastboot flash osloader loader.efi` (from the stock firmware) followed by `fastboot boot boot.img` (I used the backup of my own boot partition) starts the bootloader from RAM and ends in normal fastboot, where the broken partition can be flashed again.
+
 ## Windows
 
 With the original DSDT, or one with only the touchscreen entry corrected, Windows did not get past the boot logo. What works is the DSDT of the Windows model (YB1-X91) running on the X90's own NVS area, the method found by [Poz1](https://xdaforums.com/t/how-to-install-windows-on-android-version-yb1-x90l-f.3791641/) for Windows 10.
 
-The touchscreen then still stays hidden: its ACPI device depends on the PMIC, which depends on `INT33BD`, which has no inbox driver. `make_dsdt.py` removes that dependency and lets the touchscreen switch on its two regulators directly over I2C.
+### The ACPI table
+
+You need two of them, both made by `make_dsdt.py`:
 
 ```
 sudo cat /sys/firmware/acpi/tables/DSDT > x90.aml
 iasl -d x90.aml
 # x91.dsl: devices/YB1-X91L/acpi/DSDT.dsl from github.com/jekhor/yogabook-linux
+windows/make_dsdt.py --setup x90.dsl x91.dsl setup.dsl
 windows/make_dsdt.py x90.dsl x91.dsl dsdt.dsl
+iasl -oa -f -p SETUP setup.dsl
 iasl -oa -f -p DSDT dsdt.dsl
 ```
 
 iasl reports one error (6058) that comes from Lenovo's own table, `-f` ignores it. **Use the DSDT of your own tablet**: it contains a memory address that can differ between units and BIOS settings.
 
-GRUB loads the result with `acpi --exclude=DSDT`, see `windows/grub-entry.cfg`. `windows/diag.cmd` is the script I run in Windows PE to collect device status.
+* **`SETUP.aml` for Windows PE and Windows setup.** The touchscreen and the graphics depend on the PMIC (`INT34D3`), which depends on `INT33BD`, and Windows has no inbox driver for either, so it hides them. This table removes the dependency of the touchscreen and switches its two regulators directly over I2C.
+* **`DSDT.aml` for the installed system**, after Lenovo's `MBI` and `PMIC` drivers are in. With the setup table the PMIC driver fails with code 10 (`0x80000011`, device busy), because the touchscreen code already uses its I2C address. Windows then does not show the graphics device at all and draws everything on the CPU, which makes the tablet stutter. This table powers the touchscreen through the PMIC driver and also adds the battery: a BQ27542 fuel gauge that is not in the X91 table, exposed as a standard ACPI battery (`battery.asl`).
 
-No Microsoft or Lenovo files are included here.
+GRUB loads the table with `acpi --exclude=DSDT`. `windows/grub-entry.cfg` is for Windows PE, `windows/grub-installed.cfg` for the installed system. The second one can also try a new table for one boot only.
+
+### Installing
+
+I prepared the disk image in a virtual machine and wrote it with fastboot. What it needed:
+
+* **The disk GUID has to match.** The Windows boot configuration finds its partitions by disk and partition GUID, so the virtual disk needs the same GPT, with the same GUIDs, as the tablet.
+* **The partition with the boot files has to have the EFI System type**, otherwise the boot manager looks for the BCD somewhere else.
+* **Windows must always start through GRUB.** Without the replaced DSDT it stops with `0xA5 ACPI_BIOS_ERROR`. During setup Windows adds its own boot entry and skips GRUB, so the first reboot ends with that error. Fix: rename `/EFI/Microsoft/Boot/bootmgfw.efi` to `bootmgfw_org.efi` and put GRUB in its place under the original name. A Windows update may restore the original file.
+
+### Drivers
+
+All from Lenovo's packages for the YB1-X91 (Windows model), installed with `pnputil /add-driver file.inf /install`:
+
+1. chipset package: `MBI`, `PMIC`, `SPI`, `UART`, `TXEI`. Then switch to `DSDT.aml` and reboot.
+2. chipset package: `Graphics`
+3. chipset package: `ISH` (sensors, needed for rotation)
+4. Bluetooth package
+5. audio package: `isstrtc_speech.inf` and `rtii2sac.inf`, both list this exact hardware
+
+I did not install Lenovo's battery management driver, the battery works without it.
+
+### Not working yet
+
+* **Brightness.** Windows changes the level, but nothing sends it to the LP8557 backlight controller (I2C4, address 0x2C).
+
+`windows/diag.cmd` is the script I run in Windows PE to collect device status. No Microsoft or Lenovo files are included here.
 
 ## Credits
 

@@ -18,7 +18,7 @@ Tested on one YB1-X90L with BIOS `CHTTYETI.X64.0514.R1B.1701240934` and an unloc
 | Bluetooth, pen, sensors, microphone | detected, not tested | not tested |
 | microSD slot | no, the BIOS disables it (ACPI status 0) | not tested |
 | LTE, cameras | no | not tested |
-| Halo keyboard | not tested (mine is cracked) | not tested |
+| Halo keyboard | not tested (mine is cracked) | not tested (mine is cracked) |
 
 ## Debian: drivers
 
@@ -41,9 +41,11 @@ The two DKMS packages run on my tablet. `install.sh` itself, which installs both
 Things learned the hard way:
 
 * **Entering the BIOS from fastboot**, no root or TWRP needed: `boot/bios-from-fastboot.sh`. The bootloader can write EFI variables with `flash oemvars`.
-* **Disable `UEFI Secure Boot`** in Device Manager > System Setup > Android. Bootloader code 03 only means "unlocked", code 04 means "Secure Boot is off".
-* **The first start of a new system can end in a reset.** The BIOS seems to notice that the OS type changed, loads other defaults and reboots. Check Secure Boot again and retry. In my case booting an `.efi` from "Boot From File" reset the tablet, and "Continue" in the BIOS menu then worked.
-* **The BIOS does not see the microSD slot**, so I used internal storage. `android_bootloader2` is an empty 100 MB partition placed before the Android one on the disk. With a FAT filesystem and GRUB as `/EFI/BOOT/bootx64.efi` the BIOS picks it up by default.
+* **Disable `UEFI Secure Boot`** in Device Manager > System Setup > Android **and** Device Manager > System Setup > Boot. Bootloader code 03 only means "unlocked", code 04 means "Secure Boot is off".
+* **The first start of a new system can end in a reset.** The BIOS seems to notice that the OS type changed, loads other defaults and reboots. Check Secure Boot again and retry.
+* **The BIOS does not see the microSD slot**, so I used internal storage. `android_bootloader2` is an empty 100 MB partition placed before the Android one on the disk. I put a FAT filesystem with GRUB on it.
+* **The BIOS does not pick up GRUB by itself.** Add a boot entry for `/EFI/BOOT/bootx64.efi` on that partition in the BIOS (Boot Maintenance Manager) and delete the other entries.
+* **The file has to be called `bootx64.efi`.** Booting the same GRUB as `grubx64.efi` ends in a boot loop, checked five times. I do not know why, the two files are identical.
 * `acpi=noirq`, often suggested for this tablet, **breaks storage** here: no interrupts, no eMMC.
 * Partitions can be written with `fastboot flash userdata` and `fastboot flash bootloader2`, large images as sparse files (`img2simg`, `-S 200M`).
 
